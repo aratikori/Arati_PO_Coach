@@ -117,7 +117,13 @@ with st.sidebar:
 
     st.divider()
     st.subheader("Session token usage")
-    tokens_used = int(st.session_state.get("session_tokens_used", 0))
+    # Use the max of stored total and sum of history to avoid stale sidebar values.
+    history_total = sum(
+        int((item.get("usage", {}) or {}).get("total_tokens", 0) or 0)
+        for item in st.session_state.get("history", [])
+    )
+    tokens_used = max(int(st.session_state.get("session_tokens_used", 0)), history_total)
+    st.session_state.session_tokens_used = tokens_used
     tokens_left = max(0, int(session_budget) - tokens_used)
     t1, t2 = st.columns(2)
     t1.metric("Total consumed", f"{tokens_used:,}")
@@ -159,6 +165,8 @@ with col_main:
 
     generate = st.button("Generate answer", type="primary", use_container_width=True)
 
+    # IMPORTANT: process the button BEFORE rendering the answer/usage sections so
+    # the sidebar session metrics reflect the new usage in the same Streamlit run.
     if generate:
         if not question.strip():
             st.warning("Please enter a question.")
@@ -192,6 +200,7 @@ with col_main:
                     "model_used": model_used,
                 },
             )
+            st.rerun()
 
     if st.session_state.last_answer:
         st.subheader("Answer")
